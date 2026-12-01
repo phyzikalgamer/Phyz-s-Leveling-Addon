@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.11 — 2026-12-01
+
+- Exclude hidden background steps and hidden rendered rows from My step navigation and the current-step counter.
+- Preserve navigation to visible unfinished concurrent tasks and skip hidden rows when advancing past completions.
+
 ## 0.4.10 — 2026-12-01
 
 - My step now skips completed runs when the engine counter still points at a manually completed step.

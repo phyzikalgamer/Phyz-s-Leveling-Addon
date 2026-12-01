@@ -419,6 +419,31 @@ assert(addon.GetCurrentGuideStep()==59)
 addon.RXPFrame.activeSteps={}
 ''')
 print('My step regression: consecutive manual completions, stale progress, earlier tasks and undo passed.')
+lua.execute(r'''
+-- Screenshot regression: engine at 60, hidden background step 55 still active,
+-- visible 56-58 completed. Selecting 55 makes StepScroll reject the target.
+local guide=addon.currentGuide
+progressIndex=60
+local hidden=guide.steps[55]; hidden.active=true; hidden.hidewindow=true
+addon.RXPFrame.activeSteps={hidden,guide.steps[60]}
+PHYZ2CData.phyzManualCompleted[guide.key][60]=nil
+PHYZ2CData.stepSkip[60]=nil; guide.steps[60].completed=nil
+for i=56,58 do PHYZ2CData.stepSkip[i]=true end
+assert(addon.GetCurrentGuideStep()==60, 'Hidden active step 55 must not override current step 60')
+addon.phyzCurrentButton.phyzNative.scripts.OnClick()
+assert(addon.scrolled==60)
+-- The rendered hidden-row flag must also exclude level/conditional gates.
+hidden.hidewindow=nil
+local row=NewFrame(); row.step=hidden; row.phyzRowHidden=true
+addon.RXPFrame.ScrollChild={framePool={[55]=row}}
+assert(addon.GetCurrentGuideStep()==60)
+row.phyzRowHidden=false
+assert(addon.GetCurrentGuideStep()==55, 'Visible unfinished concurrent tasks must remain navigable')
+hidden.hidewindow=true; progressIndex=55
+assert(addon.GetCurrentGuideStep()==59, 'Forward selection must skip hidden and completed rows')
+addon.RXPFrame.activeSteps={}
+''')
+print('Hidden-step regression: background step 55, completed 56-58 and visible step 60 passed.')
 menu = re.search(r'RXPFrame.bottomMenu = \{.*?^\}', source, re.M | re.S)[0]
 lua.execute('local RXPFrame=addon.RXPFrame; local L=function(s) return s end\n' + menu)
 lua.execute(r'''

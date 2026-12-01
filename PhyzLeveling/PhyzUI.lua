@@ -10,17 +10,26 @@ local function IsFinishedStep(step)
         or (addon.IsQuestCheckedStep and addon.IsQuestCheckedStep(step)))
 end
 
+local function IsNavigableStep(step)
+    if not step or step.tip or step.hidewindow or step.hidetip then return false end
+    local child = addon.RXPFrame.ScrollChild
+    local row = child and child.framePool and child.framePool[step.index]
+    -- Use the same visibility result as the rendered list, including level gates.
+    return not (row and row.step == step and row.phyzRowHidden)
+end
+
 function addon.GetCurrentGuideStep()
     local current = addon.GetGuideProgress() or 1
     local steps = addon.currentGuide and addon.currentGuide.steps
     -- The engine counter can still point at a manually completed instruction,
     -- especially between completion and the next engine update. Skip completed
     -- runs before choosing an earlier unfinished concurrent task.
-    while steps and current < #steps and IsFinishedStep(steps[current]) do
+    while steps and current < #steps and
+        (IsFinishedStep(steps[current]) or not IsNavigableStep(steps[current])) do
         current = current + 1
     end
     for _, step in ipairs(addon.RXPFrame.activeSteps or {}) do
-        if step.index and step.index < current and step.active and not step.tip
+        if step.index and step.index < current and step.active and IsNavigableStep(step)
             and not IsFinishedStep(step) then
             current = step.index
         end
