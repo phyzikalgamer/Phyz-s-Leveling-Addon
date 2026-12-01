@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.10 — 2026-12-01
+
+- My step now skips completed runs when the engine counter still points at a manually completed step.
+- Keep earlier unfinished concurrent tasks selectable and honor Mark as not complete when choosing the current step.
+
 ## 0.4.9 — 2026-11-27
 
 - Replace the close X with a minus button that minimizes the guide to a small restore bar, without disabling the addon.

@@ -396,6 +396,29 @@ assert(progressIndex==60, 'Completing an ordinary current step must advance')
 local other={key='other-guide',steps=guide.steps}
 assert(not addon.IsManuallyCompletedStep(step,other), 'Marks must stay scoped to their guide')
 ''')
+lua.execute(r'''
+-- A stale engine counter must not make My step return to a saved manual mark.
+local guide=addon.currentGuide
+addon.RXPFrame.activeSteps={}
+progressIndex=59
+addon.SetManualStepCompletion(59,true)
+addon.SetManualStepCompletion(60,true)
+progressIndex=59 -- engine progress restored before its next update
+assert(addon.GetCurrentGuideStep()==61)
+addon.phyzCurrentButton.phyzNative.scripts.OnClick()
+assert(addon.scrolled==61 and progressIndex==59)
+-- Earlier unfinished concurrent tasks still take priority.
+local prior=guide.steps[58]; prior.active=true; prior.sticky=true
+addon.RXPFrame.activeSteps={prior}
+assert(addon.GetCurrentGuideStep()==58)
+prior.completed=true
+assert(addon.GetCurrentGuideStep()==61)
+-- Undo must make the earlier ordinary step selectable again.
+addon.SetManualStepCompletion(59,false)
+assert(addon.GetCurrentGuideStep()==59)
+addon.RXPFrame.activeSteps={}
+''')
+print('My step regression: consecutive manual completions, stale progress, earlier tasks and undo passed.')
 menu = re.search(r'RXPFrame.bottomMenu = \{.*?^\}', source, re.M | re.S)[0]
 lua.execute('local RXPFrame=addon.RXPFrame; local L=function(s) return s end\n' + menu)
 lua.execute(r'''

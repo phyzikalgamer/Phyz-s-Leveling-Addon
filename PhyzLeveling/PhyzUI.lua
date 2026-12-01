@@ -4,13 +4,24 @@ local BORDER = 'Interface/DialogFrame/UI-DialogBox-Border'
 
 -- The engine's progress is the main quest sequence. Sticky tasks can remain
 -- active before it, and should be the first unfinished step presented to users.
+local function IsFinishedStep(step)
+    return step and (step.completed
+        or (PHYZ2CData and PHYZ2CData.stepSkip and PHYZ2CData.stepSkip[step.index])
+        or (addon.IsQuestCheckedStep and addon.IsQuestCheckedStep(step)))
+end
+
 function addon.GetCurrentGuideStep()
     local current = addon.GetGuideProgress() or 1
+    local steps = addon.currentGuide and addon.currentGuide.steps
+    -- The engine counter can still point at a manually completed instruction,
+    -- especially between completion and the next engine update. Skip completed
+    -- runs before choosing an earlier unfinished concurrent task.
+    while steps and current < #steps and IsFinishedStep(steps[current]) do
+        current = current + 1
+    end
     for _, step in ipairs(addon.RXPFrame.activeSteps or {}) do
         if step.index and step.index < current and step.active and not step.tip
-            and not step.completed
-            and not (PHYZ2CData and PHYZ2CData.stepSkip and PHYZ2CData.stepSkip[step.index])
-            and not (addon.IsQuestCheckedStep and addon.IsQuestCheckedStep(step)) then
+            and not IsFinishedStep(step) then
             current = step.index
         end
     end
