@@ -514,7 +514,11 @@ function methods:StopMovingOrSizing() end
 lua.execute("assert(loadstring(...))('PhyzLeveling', cleanupAddon)", (ROOT / 'PhyzLeveling' / 'PhyzBagCleanup.lua').read_text(encoding='utf-8'))
 lua.execute(r'''
 local found=cleanupAddon.ScanBagQuestItems()
-assert(#found==7 and not pickupCount, 'Scanning must not move or delete items, or include ordinary goods')
+assert(#found==1 and found[1].id==100 and not pickupCount, 'List must contain only confirmed turned-in, unprotected quest items')
+PHYZ2CData.discardPile={[800]=true}
+assert(#cleanupAddon.ScanBagQuestItems()==1, 'Disposal marks without a confirmed hand-in must not enter the list')
+assert(not cleanupAddon.DeleteReviewedQuestItem(cleanupAddon.ClassifyBagQuestItem(0,8)), 'Disposal marks alone must not allow deletion')
+PHYZ2CData.discardPile={}
 assert(cleanupAddon.ClassifyBagQuestItem(0,1).priority==1)
 assert(cleanupAddon.ClassifyBagQuestItem(0,2).blocked, 'Active quest must protect its item')
 assert(cleanupAddon.ClassifyBagQuestItem(0,3).blocked, 'Upcoming guide collect must protect its item')
@@ -538,6 +542,7 @@ cursorID=nil
 InCombatLockdown=function() return true end
 assert(not cleanupAddon.DeleteReviewedQuestItem(selected) and not pickupCount)
 InCombatLockdown=function() return false end
+for i=9,15 do cleanupSlots[i]={id=900+i,count=1,quest=200} end
 cleanupAddon.OpenBagQuestCleanup()
 local f=cleanupAddon.bagCleanupFrame
 assert(f.shown and not pickupCount, 'Opening review must never delete')
@@ -577,5 +582,6 @@ PhyzCleanupScanTooltipTextLeft1=NewFrame()
 PhyzCleanupScanTooltipTextLeft1:SetText('[36] Rumors for Kravel (Complete)')
 local item=cleanupAddon.ClassifyBagQuestItem(0,1)
 assert(item.blocked and item.reason:find('still in your log',1,true), 'Legacy completed-quest tooltips must protect hand-in items')
+assert(#cleanupAddon.ScanBagQuestItems()==0, 'Ready-to-hand-in items must be absent from the cleanup list')
 ''')
 print('Quest item protection: modern and legacy completed-quest tooltip matches and unverified deletion blocking passed.')

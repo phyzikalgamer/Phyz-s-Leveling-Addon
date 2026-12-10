@@ -98,4 +98,4 @@ retain their own licenses. See [LICENSE](PhyzLeveling/LICENSE) and [NOTICE.md](P
 
 ### Review leftover quest items
 
-Use `/phyz bags` or **Quest Cleanup → Review quest items in bags**. The review lists quest-item stacks with reasons, protects known active-quest and unfinished current-guide needs, and asks for confirmation for each stack you choose to delete. Unverified items cannot be deleted in this window. Items whose tooltips match quests still in your log are protected even when objectives are complete and ready to hand in; the game does not expose every quest-item relationship. Only carried bags are scanned.
+Use `/phyz bags`, the backpack button beside Settings, or **Quest Cleanup → Review quest items in bags**. The list shows only items linked to quests the game confirms you have handed in, excluding known active-quest and unfinished current-guide needs. Items without a reliable quest link are omitted. Each deletion requires confirmation; a completed quest link does not rule out every other use. Only carried bags are scanned.

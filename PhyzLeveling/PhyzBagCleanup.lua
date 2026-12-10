@@ -97,7 +97,7 @@ function addon.ClassifyBagQuestItem(bag, slot)
         item.blocked, item.reason = true, 'Keep: referenced by an unfinished step in this guide.'
     elseif questID and addon.IsQuestTurnedIn and addon.IsQuestTurnedIn(questID) then
         item.reason = 'Review: associated quest turned in; other uses are not ruled out.'
-        item.priority = 1
+        item.priority, item.turnedIn = 1, true
     elseif PHYZ2CData and PHYZ2CData.discardPile and PHYZ2CData.discardPile[item.id] then
         item.reason = 'Review: marked for disposal by you or the guide.'
         item.priority = 2
@@ -115,7 +115,7 @@ function addon.ScanBagQuestItems()
     for bag=0, NUM_BAG_SLOTS or 4 do
         for slot=1, bags.GetContainerNumSlots(bag) do
             local item = addon.ClassifyBagQuestItem(bag, slot)
-            if item then found[#found+1] = item end
+            if item and item.turnedIn and not item.blocked then found[#found+1] = item end
         end
     end
     table.sort(found, function(a,b)
@@ -132,7 +132,7 @@ function addon.DeleteReviewedQuestItem(item)
     -- Bag sorting, stack changes, new quests and guide progress may have changed
     -- since the review. Never pick up a different item or stack by stale slot.
     local now = addon.ClassifyBagQuestItem(item.bag, item.slot)
-    if not now or now.blocked or now.id ~= item.id or now.count ~= item.count then
+    if not now or not now.turnedIn or now.blocked or now.id ~= item.id or now.count ~= item.count then
         print('Phyz: item changed or is now protected. Scan and review it again.')
         return false
     end
@@ -170,11 +170,11 @@ function addon.OpenBagQuestCleanup()
         f:RegisterForDrag('LeftButton')
         f:SetScript('OnDragStart', f.StartMoving)
         f:SetScript('OnDragStop', f.StopMovingOrSizing)
-        f.TitleText:SetText('Phyz - Quest item review')
+        f.TitleText:SetText('Phyz - Turned-in quest items')
         f.note=f:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
         f.note:SetPoint('TOPLEFT',18,-34); f.note:SetWidth(560)
         f.note:SetJustifyH('LEFT')
-        f.note:SetText('Complete is not handed in. Items for quests still in your log and unverified items are kept. Review candidates individually; each Delete asks for confirmation. Bags only.')
+        f.note:SetText('Only items linked to quests confirmed handed in are shown. Unverified and known-needed items are excluded. Other uses cannot be ruled out; review each stack before deleting.')
         f.rows={}
         for i=1,6 do
             local row=CreateFrame('Frame',nil,f)
@@ -225,7 +225,7 @@ function addon.OpenBagQuestCleanup()
                     row.delete:SetEnabled(not item.blocked)
                 end
             end
-            self.status:SetText(#self.items==0 and 'No quest-item candidates found. Unidentified items may not be detected.' or (#self.items..' stacks - Page '..self.page..' / '..pages))
+            self.status:SetText(#self.items==0 and 'No eligible items linked to handed-in quests found. Unknown quest links are excluded.' or (#self.items..' stacks - Page '..self.page..' / '..pages))
             self.prev:SetEnabled(self.page>1); self.next:SetEnabled(self.page<pages)
         end
         addon.bagCleanupFrame=f

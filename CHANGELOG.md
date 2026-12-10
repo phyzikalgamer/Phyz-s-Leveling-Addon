@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.15 — 2026-12-10
+
+- Show only unprotected quest items with an associated quest the game confirms was handed in.
+- Exclude unverified items, disposal-only marks and items for known ongoing uses from the review list.
+- Recheck confirmed hand-in status at deletion and explain the filtered empty state.
+
 ## 0.4.14 — 2026-12-10
 
 - Protect quest items whose tooltips match quests still in the quest log, including completed quests awaiting hand-in.
