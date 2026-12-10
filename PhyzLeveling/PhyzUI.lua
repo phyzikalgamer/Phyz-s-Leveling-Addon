@@ -294,11 +294,30 @@ local function ApplySkin()
     footer.cog:SetParent(footer)
     local buttons = {footer.cog, addon.phyzCurrentButton, addon.questCheckButton}
     local labels = {'Settings', 'My step', 'Check quests'}
-    local width = math.max(42, (frame:GetWidth() - 58) / 3)
+    if not frame.phyzBagCleanupButton then
+        local button = CreateFrame('Button', nil, footer, 'UIPanelButtonTemplate')
+        button:SetSize(22, 23)
+        local icon = button:CreateTexture(nil, 'ARTWORK')
+        icon:SetSize(16, 16)
+        icon:SetPoint('CENTER')
+        icon:SetTexture('Interface/Buttons/Button-Backpack-Up')
+        button:SetScript('OnClick', function() addon.OpenBagQuestCleanup() end)
+        button:SetScript('OnEnter', function(self)
+            GameTooltip:SetOwner(self, 'ANCHOR_TOP')
+            GameTooltip:SetText('Review quest items in bags', 1, 0.82, 0)
+            GameTooltip:Show()
+        end)
+        button:SetScript('OnLeave', function() GameTooltip:Hide() end)
+        frame.phyzBagCleanupButton = button
+    end
+    local width = math.max(42, (frame:GetWidth() - 87) / 3)
+    frame.phyzBagCleanupButton:ClearAllPoints()
+    frame.phyzBagCleanupButton:SetPoint('LEFT', footer, 'LEFT', width + 7, 0)
+    frame.phyzBagCleanupButton:SetFrameLevel(footer:GetFrameLevel() + 2)
     for i, button in ipairs(buttons) do
         local native = NativeButton(button, labels[i])
         native:ClearAllPoints()
-        native:SetPoint('LEFT', footer, 'LEFT', (i - 1) * (width + 7), 0)
+        native:SetPoint('LEFT', footer, 'LEFT', (i - 1) * (width + 7) + (i > 1 and 29 or 0), 0)
         native:SetSize(width, 23)
         native:SetFrameLevel(footer:GetFrameLevel() + 2)
     end

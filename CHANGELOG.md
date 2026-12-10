@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.13 — 2026-12-10
+
+- Add a small backpack button beside Settings to open quest-item bag review.
+- Reserve space between Settings and My step for the icon at all supported window widths.
+
 ## 0.4.12 — 2026-12-10
 
 - Add a quest-item bag review window via /phyz bags and Quest Cleanup settings.

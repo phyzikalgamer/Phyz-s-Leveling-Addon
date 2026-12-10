@@ -155,6 +155,9 @@ assert(addon.arrowFrame.texture.texture=='Interface/Minimap/MinimapArrow')
 assert(addon.arrowFrame.scripts.OnUpdate==nil, 'Arrow skin must not replace navigation callbacks')
 assert(addon.RXPFrame.Footer.cog.phyzLabel.textValue=='Settings')
 assert(addon.questCheckButton.phyzLabel.textValue=='Check quests')
+addon.OpenBagQuestCleanup=function() addon.bagReviewOpened=true end
+addon.RXPFrame.phyzBagCleanupButton.scripts.OnClick()
+assert(addon.bagReviewOpened, 'Footer bag button must open quest item review')
 assert(not addon.RXPFrame.Footer.text.shown)
 assert(addon.phyzCurrentButton.phyzNative.template=='UIPanelButtonTemplate')
 assert(not addon.phyzCurrentButton.shown, 'Original icon must be hidden behind native replacement')
@@ -173,6 +176,11 @@ for _, width in ipairs({220,400,640}) do
     RunPendingTimers()
     local button=addon.questCheckButton.phyzNative
     assert(button.points[1][4]+button.width <= width-18, 'Footer buttons overflow')
+    local settings=addon.RXPFrame.Footer.cog.phyzNative
+    local bags=addon.RXPFrame.phyzBagCleanupButton
+    local current=addon.phyzCurrentButton.phyzNative
+    assert(bags.points[1][4]>=settings.width+7)
+    assert(current.points[1][4]>=bags.points[1][4]+bags.width+7, 'Bag button must not overlap adjacent controls')
 end
 -- Regression: resize bursts schedule only one layout; layout-triggered callbacks
 -- cannot recursively enter layout or schedule a perpetual chain of work.
