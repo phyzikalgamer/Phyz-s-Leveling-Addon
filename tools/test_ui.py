@@ -470,6 +470,11 @@ print('Manual completion: sticky tasks, undo, persistent marks, guide scoping an
 # deletion validation with a bag that changes between review and confirmation.
 lua.execute(r'''
 NUM_BAG_SLOTS=0
+C_TooltipInfo={GetBagItem=function(_,slot)
+ return {lines=slot==4 and {{leftText='[36] Rumors for Kravel (Complete)'}} or {}}
+end}
+C_QuestLog={GetNumQuestLogEntries=function() return 1 end,
+ GetInfo=function() return {title='Rumors for Kravel',isComplete=true,isHeader=false} end}
 DELETE='Delete'; CANCEL='Cancel'; StaticPopupDialogs={}
 cleanupAddon={currentGuide={steps={{index=1,elements={{tag='collect',id=300}}}}}}
 function cleanupAddon.GetGuideProgress() return 1 end
@@ -513,7 +518,9 @@ assert(#found==7 and not pickupCount, 'Scanning must not move or delete items, o
 assert(cleanupAddon.ClassifyBagQuestItem(0,1).priority==1)
 assert(cleanupAddon.ClassifyBagQuestItem(0,2).blocked, 'Active quest must protect its item')
 assert(cleanupAddon.ClassifyBagQuestItem(0,3).blocked, 'Upcoming guide collect must protect its item')
-assert(not cleanupAddon.ClassifyBagQuestItem(0,4).blocked, 'Unknown candidates remain available for explicit review')
+assert(cleanupAddon.ClassifyBagQuestItem(0,4).blocked, 'Ready-to-turn-in tooltip matches must protect items without quest IDs')
+assert(cleanupAddon.ClassifyBagQuestItem(0,8).blocked, 'Unknown quest items must never offer deletion')
+assert(not cleanupAddon.DeleteReviewedQuestItem(cleanupAddon.ClassifyBagQuestItem(0,4)), 'A completed quest still in the log must not permit deletion')
 assert(cleanupAddon.ClassifyBagQuestItem(0,6).blocked)
 assert(cleanupAddon.ClassifyBagQuestItem(0,7).blocked, 'Uncached item data must block deletion')
 local selected=cleanupAddon.ClassifyBagQuestItem(0,1)
@@ -555,3 +562,20 @@ PickupContainerItem=function() error('Legacy scan must not pick up items') end
 lua.execute("assert(loadstring(...))('PhyzLeveling', cleanupAddon)", (ROOT / 'PhyzLeveling' / 'PhyzBagCleanup.lua').read_text(encoding='utf-8'))
 lua.execute("local item=cleanupAddon.ScanBagQuestItems()[1]; assert(item.id==100 and item.count==2 and item.priority==1)")
 print('Bag cleanup: modern/legacy scans, protection, paging, explicit confirmation and stale-item deletion checks passed.')
+
+lua.execute(r'''
+-- Legacy tooltip + quest log path must protect the same ready-to-hand-in item.
+C_TooltipInfo=nil; C_QuestLog=nil
+GetNumQuestLogEntries=function() return 1 end
+GetQuestLogTitle=function() return 'Rumors for Kravel',36,0,false,false,1 end
+local methods=getmetatable(NewFrame()).__index
+function methods:SetOwner() end
+function methods:ClearLines() end
+function methods:SetBagItem() end
+function methods:NumLines() return 1 end
+PhyzCleanupScanTooltipTextLeft1=NewFrame()
+PhyzCleanupScanTooltipTextLeft1:SetText('[36] Rumors for Kravel (Complete)')
+local item=cleanupAddon.ClassifyBagQuestItem(0,1)
+assert(item.blocked and item.reason:find('still in your log',1,true), 'Legacy completed-quest tooltips must protect hand-in items')
+''')
+print('Quest item protection: modern and legacy completed-quest tooltip matches and unverified deletion blocking passed.')

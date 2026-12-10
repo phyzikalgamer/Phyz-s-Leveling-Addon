@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.14 — 2026-12-10
+
+- Protect quest items whose tooltips match quests still in the quest log, including completed quests awaiting hand-in.
+- Disable deletion for unverified items rather than offering Delete when no reliable quest link is available.
+- Show Keep on protected rows and clarify that completed objectives are not the same as a turned-in quest.
+
 ## 0.4.13 — 2026-12-10
 
 - Add a small backpack button beside Settings to open quest-item bag review.

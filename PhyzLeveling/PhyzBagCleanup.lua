@@ -3,6 +3,47 @@ local bags = C_Container or _G
 local itemAPI = C_Item or _G
 local GetItemInfo = C_Item and C_Item.GetItemInfo or _G.GetItemInfo
 local itemTags = {collect=true, use=true, equip=true, buy=true, buyAll=true, buyUntilBroke=true}
+local scanTooltip
+
+local function TooltipQuestInLog(bag, slot)
+    local lines = {}
+    if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+        local data = C_TooltipInfo.GetBagItem(bag, slot)
+        for _, line in ipairs(data and data.lines or {}) do
+            if line.leftText then lines[#lines+1] = line.leftText end
+            if line.rightText then lines[#lines+1] = line.rightText end
+        end
+    else
+        scanTooltip = scanTooltip or CreateFrame('GameTooltip', 'PhyzCleanupScanTooltip', UIParent, 'GameTooltipTemplate')
+        scanTooltip:SetOwner(UIParent, 'ANCHOR_NONE')
+        scanTooltip:ClearLines()
+        scanTooltip:SetBagItem(bag, slot)
+        for i=1,scanTooltip:NumLines() do
+            for _, side in ipairs({'Left','Right'}) do
+                local text = _G['PhyzCleanupScanTooltipText'..side..i]
+                if text and text:GetText() then lines[#lines+1] = text:GetText() end
+            end
+        end
+        scanTooltip:Hide()
+    end
+    local text = table.concat(lines, '\n'):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r','')
+    local count = C_QuestLog and C_QuestLog.GetNumQuestLogEntries or _G.GetNumQuestLogEntries
+    if not count then return false end
+    for i=1,count() do
+        local title, header
+        if C_QuestLog and C_QuestLog.GetInfo then
+            local info = C_QuestLog.GetInfo(i)
+            title, header = info and info.title, info and info.isHeader
+        elseif _G.GetQuestLogTitle then
+            local legacyTitle, level, group, isHeader = _G.GetQuestLogTitle(i)
+            title, header = legacyTitle, isHeader
+        end
+        -- Completed objectives remain in the quest log until handed in. Never
+        -- treat the Complete flag as evidence that their items are disposable.
+        if title and not header and text:find(title, 1, true) then return true end
+    end
+    return false
+end
 
 local function Snapshot(bag, slot)
     local id = bags.GetContainerItemID(bag, slot)
@@ -50,8 +91,8 @@ function addon.ClassifyBagQuestItem(bag, slot)
     if not name then
         item.blocked, item.reason = true, 'Item data not loaded; scan again.'
         if itemAPI.RequestLoadItemDataByID then itemAPI.RequestLoadItemDataByID(item.id) end
-    elseif active or onQuest then
-        item.blocked, item.reason = true, 'Keep: associated quest is active.'
+    elseif active or onQuest or TooltipQuestInLog(bag, slot) then
+        item.blocked, item.reason = true, 'Keep: quest is still in your log, including quests ready to hand in.'
     elseif GuideNeedsItem(item.id) then
         item.blocked, item.reason = true, 'Keep: referenced by an unfinished step in this guide.'
     elseif questID and addon.IsQuestTurnedIn and addon.IsQuestTurnedIn(questID) then
@@ -61,9 +102,9 @@ function addon.ClassifyBagQuestItem(bag, slot)
         item.reason = 'Review: marked for disposal by you or the guide.'
         item.priority = 2
     elseif questID then
-        item.reason = 'Uncertain: associated quest is not active; it may still be needed.'
+        item.blocked, item.reason = true, 'Unverified: quest not turned in. Keep until its use is confirmed.'
     else
-        item.reason = 'Uncertain: no quest link available; future uses cannot be checked.'
+        item.blocked, item.reason = true, 'Unverified: no reliable quest link. Deletion is disabled.'
     end
     if item.locked then item.blocked, item.reason = true, 'Keep: item is locked or in use.' end
     return item
@@ -133,7 +174,7 @@ function addon.OpenBagQuestCleanup()
         f.note=f:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
         f.note:SetPoint('TOPLEFT',18,-34); f.note:SetWidth(560)
         f.note:SetJustifyH('LEFT')
-        f.note:SetText('Review candidates, not guaranteed junk. Known active-quest and upcoming guide items are protected. Each Delete asks for confirmation. Bags only; no bank items.')
+        f.note:SetText('Complete is not handed in. Items for quests still in your log and unverified items are kept. Review candidates individually; each Delete asks for confirmation. Bags only.')
         f.rows={}
         for i=1,6 do
             local row=CreateFrame('Frame',nil,f)
@@ -180,6 +221,7 @@ function addon.OpenBagQuestCleanup()
                     row.icon:SetTexture(item.icon)
                     row.name:SetText(item.name..' x'..item.count..'  (bag '..item.bag..', slot '..item.slot..')')
                     row.reason:SetText(item.reason)
+                    row.delete:SetText(item.blocked and 'Keep' or 'Delete...')
                     row.delete:SetEnabled(not item.blocked)
                 end
             end
