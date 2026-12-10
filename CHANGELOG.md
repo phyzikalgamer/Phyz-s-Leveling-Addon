@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.12 — 2026-12-10
+
+- Add a quest-item bag review window via /phyz bags and Quest Cleanup settings.
+- Show completed associated quests, disposal marks, uncertain items and protected active-quest/current-guide items with reasons. This is a review list, not proof that an item has no future use.
+- Require individual confirmation for an entire stack and recheck item identity, stack count, lock state and known needs before deletion. No automatic or bulk deletion.
+
 ## 0.4.11 — 2026-12-01
 
 - Exclude hidden background steps and hidden rendered rows from My step navigation and the current-step counter.

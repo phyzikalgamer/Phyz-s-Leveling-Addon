@@ -3,7 +3,7 @@
 ## Title-zhCN: Phyz Leveling Addon
 ## Notes: RestedXP-based leveling with a classic WoW interface.
 ## Author: Phyz; based on RestedXP
-## Version: 0.4.11
+## Version: 0.4.12
 ## Category: Quests
 ## Category-deDE: Quests
 ## Category-esES: Misiones
@@ -117,3 +117,5 @@ CptStadicsVendorTreasures.lua [AllowLoadGameType vanilla,camelot,tbc,wrath]
 
 PhyzUI.lua
 PhyzQuestCheck.lua
+
+PhyzBagCleanup.lua

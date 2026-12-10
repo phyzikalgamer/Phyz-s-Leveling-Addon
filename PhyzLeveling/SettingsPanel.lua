@@ -114,6 +114,8 @@ function addon.settings.ChatCommand(input)
         addon.settings.ToggleActive()
     elseif input == "bug" or input == "feedback" then
         addon.comms.OpenBugReport()
+    elseif input == "bags" then
+        addon.OpenBagQuestCleanup()
     elseif input == "preview" then
         addon.settings:EnableFramePreviews()
     elseif input == "help" then
@@ -1568,6 +1570,14 @@ function addon.settings:CreateAceOptionsPanel()
                         hidden = function()
                             return addon.player.hardcore
                         end
+                    },
+                    reviewQuestItems = {
+                        name = 'Review quest items in bags',
+                        desc = 'Scan quest-item candidates and review each stack before deleting it.',
+                        type = 'execute',
+                        width = optionsWidth * 1.5,
+                        order = 10.05,
+                        func = function() addon.OpenBagQuestCleanup() end,
                     },
                     abandonOrphanedQuests = {
                         name = L("Cleanup Orphaned Quests"), -- TODO locale

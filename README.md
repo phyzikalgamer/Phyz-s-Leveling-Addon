@@ -95,3 +95,7 @@ or Blizzard Entertainment. Original guide names and author credits are retained.
 Distributed under **CC BY-NC-SA 4.0**: attribution is required, commercial use is
 not permitted, and adaptations must use the same license. Bundled libraries
 retain their own licenses. See [LICENSE](PhyzLeveling/LICENSE) and [NOTICE.md](PhyzLeveling/NOTICE.md).
+
+### Review leftover quest items
+
+Use `/phyz bags` or **Quest Cleanup → Review quest items in bags**. The review lists quest-item stacks with reasons, protects known active-quest and unfinished current-guide needs, and asks for confirmation for each stack you choose to delete. Unknown items are not guaranteed obsolete; the game does not expose every quest-item relationship. Only carried bags are scanned.

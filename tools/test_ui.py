@@ -457,3 +457,93 @@ assert(#calls==2 and calls[1][1]==59 and calls[1][2]==true and calls[2][2]==fals
     'Context menu actions must address the clicked step and support both states')
 ''')
 print('Manual completion: sticky tasks, undo, persistent marks, guide scoping and context menu actions passed.')
+
+# Quest-item cleanup: exercise real scanning, classification, confirmation and
+# deletion validation with a bag that changes between review and confirmation.
+lua.execute(r'''
+NUM_BAG_SLOTS=0
+DELETE='Delete'; CANCEL='Cancel'; StaticPopupDialogs={}
+cleanupAddon={currentGuide={steps={{index=1,elements={{tag='collect',id=300}}}}}}
+function cleanupAddon.GetGuideProgress() return 1 end
+function cleanupAddon.IsOnQuest(id) return id==201 end
+function cleanupAddon.IsQuestTurnedIn(id) return id==200 end
+cleanupSlots={
+ {id=100,count=2,quest=200}, {id=200,count=1,quest=201},
+ {id=300,count=1}, {id=400,count=1}, {id=500,count=1},
+ {id=600,count=1,locked=true}, {id=700,count=1}, {id=800,count=1},
+}
+function ItemInfo(id)
+ local name=id~=700 and ('Item '..id) or nil
+ return name,'item:'..id,1,1,1,'','',20,'',123,0,id==500 and 0 or 12
+end
+C_Item={GetItemInfo=ItemInfo,RequestLoadItemDataByID=function() end}
+C_Container={
+ GetContainerNumSlots=function() return #cleanupSlots end,
+ GetContainerItemID=function(_,s) return cleanupSlots[s] and cleanupSlots[s].id end,
+ GetContainerItemInfo=function(_,s)
+  local v=cleanupSlots[s]
+  return v and {stackCount=v.count,isLocked=v.locked,hyperlink='item:'..v.id,iconFileID=123}
+ end,
+ GetContainerItemQuestInfo=function(_,s) local v=cleanupSlots[s]; return {questID=v and v.quest} end,
+ PickupContainerItem=function(_,s) pickupCount=(pickupCount or 0)+1; cursorID=cleanupSlots[s].id; pickedSlot=s end,
+}
+function GetCursorInfo() if cursorID then return 'item',cursorID end end
+function ClearCursor() cursorID=nil end
+function DeleteCursorItem() deleted=(deleted or 0)+1; cleanupSlots[pickedSlot]=nil; cursorID=nil end
+function StaticPopup_Show(which,text,_,data) pendingPopup={which=which,text=text,data=data} end
+local methods=getmetatable(NewFrame()).__index
+function methods:RegisterForDrag() end
+function methods:SetFrameStrata() end
+function methods:SetEnabled(v) self.enabled=v end
+function methods:StartMoving() end
+function methods:StopMovingOrSizing() end
+''')
+lua.execute("assert(loadstring(...))('PhyzLeveling', cleanupAddon)", (ROOT / 'PhyzLeveling' / 'PhyzBagCleanup.lua').read_text(encoding='utf-8'))
+lua.execute(r'''
+local found=cleanupAddon.ScanBagQuestItems()
+assert(#found==7 and not pickupCount, 'Scanning must not move or delete items, or include ordinary goods')
+assert(cleanupAddon.ClassifyBagQuestItem(0,1).priority==1)
+assert(cleanupAddon.ClassifyBagQuestItem(0,2).blocked, 'Active quest must protect its item')
+assert(cleanupAddon.ClassifyBagQuestItem(0,3).blocked, 'Upcoming guide collect must protect its item')
+assert(not cleanupAddon.ClassifyBagQuestItem(0,4).blocked, 'Unknown candidates remain available for explicit review')
+assert(cleanupAddon.ClassifyBagQuestItem(0,6).blocked)
+assert(cleanupAddon.ClassifyBagQuestItem(0,7).blocked, 'Uncached item data must block deletion')
+local selected=cleanupAddon.ClassifyBagQuestItem(0,1)
+cleanupSlots[1].id=900
+assert(not cleanupAddon.DeleteReviewedQuestItem(selected) and not pickupCount, 'Moved/replaced items must not be picked up')
+cleanupSlots[1].id=100; cleanupSlots[1].count=3
+assert(not cleanupAddon.DeleteReviewedQuestItem(selected) and not pickupCount, 'Changed stacks require new review')
+cleanupSlots[1].count=2
+cleanupSlots[1].quest=201
+assert(not cleanupAddon.DeleteReviewedQuestItem(selected) and not pickupCount, 'New active quest must be rechecked')
+cleanupSlots[1].quest=200
+cursorID=999
+assert(not cleanupAddon.DeleteReviewedQuestItem(selected) and not pickupCount)
+cursorID=nil
+InCombatLockdown=function() return true end
+assert(not cleanupAddon.DeleteReviewedQuestItem(selected) and not pickupCount)
+InCombatLockdown=function() return false end
+cleanupAddon.OpenBagQuestCleanup()
+local f=cleanupAddon.bagCleanupFrame
+assert(f.shown and not pickupCount, 'Opening review must never delete')
+assert(f.rows[1].item.id==100 and f.rows[1].delete.enabled)
+f.next.scripts.OnClick(); assert(f.page==2)
+f.prev.scripts.OnClick(); assert(f.page==1)
+f.rows[1].delete.scripts.OnClick()
+assert(pendingPopup and not pickupCount, 'Delete must open confirmation first')
+StaticPopupDialogs.PHYZ_DELETE_QUEST_ITEM.OnAccept(nil,pendingPopup.data)
+assert(deleted==1 and pickupCount==1 and not cursorID)
+''')
+# Legacy container API tuple compatibility (Forever/Classic fallback).
+lua.execute(r'''
+C_Container=nil; C_Item=nil
+GetItemInfo=ItemInfo
+GetContainerNumSlots=function() return 1 end
+GetContainerItemID=function() return 100 end
+GetContainerItemInfo=function() return 123,2,false,1,false,false,'item:100' end
+GetContainerItemQuestInfo=function() return true,200,false end
+PickupContainerItem=function() error('Legacy scan must not pick up items') end
+''')
+lua.execute("assert(loadstring(...))('PhyzLeveling', cleanupAddon)", (ROOT / 'PhyzLeveling' / 'PhyzBagCleanup.lua').read_text(encoding='utf-8'))
+lua.execute("local item=cleanupAddon.ScanBagQuestItems()[1]; assert(item.id==100 and item.count==2 and item.priority==1)")
+print('Bag cleanup: modern/legacy scans, protection, paging, explicit confirmation and stale-item deletion checks passed.')
