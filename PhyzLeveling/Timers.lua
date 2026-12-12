@@ -16,6 +16,8 @@ BarContainer:SetPoint("TOPLEFT",RXPFrame.Footer,"TOPLEFT",4,0)
 BarContainer:SetPoint("BOTTOMRIGHT",RXPFrame.Footer,"BOTTOMRIGHT",0,1)
 
 local function OnHide(self)
+    -- Inherited hiding when the guide is minimized is not timer completion.
+    if self.phyzDocked and self.running and not RXPFrame:IsShown() then return end
     BarContainer.bars[self:GetLabel()] = nil
     addon:SortTimers()
     if not next(BarContainer.bars) then
@@ -33,12 +35,25 @@ function addon:SortTimers()
     local timerHeight = BarContainer.height
 
     for l,bar in pairs(BarContainer.bars) do
-        table.insert(bars,bar)
+        if bar.phyzDocked and not bar.running then
+            BarContainer.bars[l] = nil
+        else
+            table.insert(bars,bar)
+        end
     end
 
     local guideWindow = addon.v2 and addon.v2.IsGuideWindowEnabled and
                             addon.v2:IsGuideWindowEnabled() and addon.v2:GetGuideWindow()
-    if guideWindow then
+    local phyzDock = not guideWindow and RXPFrame.phyzChrome and
+        addon.activeTheme and addon.activeTheme.name == 'WoW Classic'
+    RXPFrame.phyzTimerHeight = phyzDock and #bars > 0 and (#bars * (timerHeight + 3) + 5) or 0
+    if phyzDock then
+        RXPFrame.Footer.icon:SetAlpha(1)
+        BarContainer:ClearAllPoints()
+        BarContainer:SetPoint("BOTTOMLEFT", RXPFrame.Footer, "TOPLEFT", 0, 6)
+        BarContainer:SetPoint("BOTTOMRIGHT", RXPFrame.Footer, "TOPRIGHT", 0, 6)
+        BarContainer:SetHeight(math.max(1, #bars * (timerHeight + 3) - 3))
+    elseif guideWindow then
         BarContainer:ClearAllPoints()
         BarContainer:SetPoint("TOPLEFT", guideWindow.footer, "TOPLEFT", 0, 0)
         BarContainer:SetPoint("BOTTOMRIGHT", guideWindow.footer, "BOTTOMRIGHT", -12, 0)
@@ -62,9 +77,16 @@ function addon:SortTimers()
         return b1.exp > b2.exp
     end)
 
-    for _,bar in ipairs(bars) do
+    for index,bar in ipairs(bars) do
         bar:ClearAllPoints()
-        if lastBar then
+        if phyzDock then
+            bar:SetParent(BarContainer)
+            bar.phyzDocked = true
+            -- Flat anchors avoid recursive dependency walks for stacked timers.
+            local y = -(index - 1) * (timerHeight + 3)
+            bar:SetPoint("TOPLEFT", BarContainer, "TOPLEFT", 0, y)
+            bar:SetPoint("TOPRIGHT", BarContainer, "TOPRIGHT", 0, y)
+        elseif lastBar then
             if reverse then
                 bar:SetPoint("BOTTOMLEFT",lastBar,"TOPLEFT")
                 bar:SetPoint("BOTTOMRIGHT",lastBar,"TOPRIGHT")
@@ -84,9 +106,14 @@ function addon:SortTimers()
                 bar:SetPoint("TOPRIGHT",BarContainer,"TOPRIGHT")
             end
         end
+        if not phyzDock and bar.phyzDocked then
+            bar:SetParent(guideWindow and guideWindow.footer or UIParent)
+            bar.phyzDocked = nil
+        end
         lastBar = bar
         if not guideWindow then bar:SetHeight(timerHeight) end
     end
+    if addon.DockActiveTargets then addon.DockActiveTargets() end
 end
 
 local barPool = {}
@@ -131,9 +158,11 @@ function addon.ShowTimers()
         end
     end
     if shown then
-        RXPFrame.Footer.icon:SetAlpha(0)
-        RXPFrame.Footer.text:SetAlpha(0)
-        RXPFrame.Footer.cog:SetAlpha(0)
+        if not RXPFrame.phyzChrome then
+            RXPFrame.Footer.icon:SetAlpha(0)
+            RXPFrame.Footer.text:SetAlpha(0)
+            RXPFrame.Footer.cog:SetAlpha(0)
+        end
         addon:SortTimers()
     end
 end
@@ -171,9 +200,11 @@ function addon.StartTimer(duration,label,options)
     bar:SetColor(unpack(addon.colors.mapPins))
     bar:SetHeight(BarContainer.height)
     bar:Start()
-    RXPFrame.Footer.icon:SetAlpha(0)
-    RXPFrame.Footer.text:SetAlpha(0)
-    RXPFrame.Footer.cog:SetAlpha(0)
+    if not RXPFrame.phyzChrome then
+        RXPFrame.Footer.icon:SetAlpha(0)
+        RXPFrame.Footer.text:SetAlpha(0)
+        RXPFrame.Footer.cog:SetAlpha(0)
+    end
 
     addon:SortTimers()
     return bar

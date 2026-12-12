@@ -153,8 +153,10 @@ assert(addon.RXPFrame.ScrollFrame.ScrollBar.thumb.texture=='Interface/Buttons/UI
 addon.SetupArrow()
 assert(addon.arrowFrame.texture.texture=='Interface/Minimap/MinimapArrow')
 assert(addon.arrowFrame.scripts.OnUpdate==nil, 'Arrow skin must not replace navigation callbacks')
-assert(addon.RXPFrame.Footer.cog.phyzLabel.textValue=='Settings')
-assert(addon.questCheckButton.phyzLabel.textValue=='Check quests')
+assert(addon.RXPFrame.Footer.cog.phyzLabel.textValue=='')
+assert(addon.RXPFrame.Footer.cog.phyzNative.phyzIcon.texture=='Interface/Icons/Trade_Engineering')
+assert(addon.questCheckButton.phyzLabel.textValue=='')
+assert(addon.questCheckButton.phyzNative.phyzIcon.texture=='Interface/Buttons/UI-CheckBox-Check')
 addon.OpenBagQuestCleanup=function() addon.bagReviewOpened=true end
 addon.RXPFrame.phyzBagCleanupButton.scripts.OnClick()
 assert(addon.bagReviewOpened, 'Footer bag button must open quest item review')
@@ -179,8 +181,12 @@ for _, width in ipairs({220,400,640}) do
     local settings=addon.RXPFrame.Footer.cog.phyzNative
     local bags=addon.RXPFrame.phyzBagCleanupButton
     local current=addon.phyzCurrentButton.phyzNative
-    assert(bags.points[1][4]>=settings.width+7)
-    assert(current.points[1][4]>=bags.points[1][4]+bags.width+7, 'Bag button must not overlap adjacent controls')
+    assert(bags.points[1][4]>=settings.width+6)
+    assert(current.points[1][4]>=bags.points[1][4]+bags.width+6, 'Bag button must not overlap adjacent controls')
+    assert(current.points[1][4]+current.width<=width-36, 'View toggle must stay inside footer')
+    local check=addon.questCheckButton.phyzNative
+    assert(check.points[1][4]>=bags.points[1][4]+bags.width+6)
+    assert(current.points[1][4]>=check.points[1][4]+check.width+6)
 end
 -- Regression: resize bursts schedule only one layout; layout-triggered callbacks
 -- cannot recursively enter layout or schedule a perpetual chain of work.
@@ -646,3 +652,60 @@ addon.RXPFrame.BottomFrame.UpdateFrame()
 assert(addon.scrolled==32, 'Routine objective updates must not snap users away from along-the-way tasks')
 ''')
 print('Active tasks: route 46 first, alongside 32/34, full overview, excluded hitboxes and per-view heights passed.')
+
+# Execute real timer positioning against the native footer and target docking.
+timer_source = (ROOT / 'PhyzLeveling' / 'Timers.lua').read_text(encoding='utf-8')
+sort_timers = re.search(r'function addon:SortTimers\(\).*?^end', timer_source, re.M | re.S)[0]
+lua.globals().timer_factory = lua.execute('return function(addon, RXPFrame, BarContainer)\n' + sort_timers + '\nreturn addon.SortTimers end')
+lua.execute(r'''
+local frame=addon.RXPFrame
+local container=NewFrame(); container.height=16; container.bars={}
+function container:SetHeight(h) self.actualHeight=h end
+frame.BarContainer=container
+local first,second=NewFrame(),NewFrame()
+first.exp=200; second.exp=100; first.running=true; second.running=true
+container.bars.flight=first
+local sort=timer_factory(addon,frame,container)
+sort(addon)
+assert(frame.phyzTimerHeight==24)
+assert(container.points[1][1]=='BOTTOMLEFT' and container.points[1][2]==frame.Footer and container.points[1][3]=='TOPLEFT')
+assert(first.parent==container and first.points[1][2]==container)
+local point=frame.BottomFrame.points[#frame.BottomFrame.points]
+assert(point[5]==66, 'Content must reserve a timer strip above footer when targets are empty')
+container.bars.boat=second
+sort(addon)
+assert(frame.phyzTimerHeight==43 and container.actualHeight==35)
+assert(second.points[1][2]==container and second.points[1][5]==-19, 'Timers must use flat, separated anchors')
+local target=NewFrame(); target.title=NewFrame(); target.title.text=NewFrame()
+local button=NewFrame(); button.targetData={name='Flight Master'}
+target.friendlyTargetButtons={button}; target.enemyTargetButtons={}
+addon.targeting.activeTargetFrame=target
+addon.settings.profile.enableTargetFrame=true
+sort(addon)
+local anchor=frame.phyzTargetPanel.points[#frame.phyzTargetPanel.points]
+assert(anchor[5]==50, 'Targets must move above the reserved timer strip')
+point=frame.BottomFrame.points[#frame.BottomFrame.points]
+assert(point[5]==156, 'Step content must clear both targets and timers')
+addon.targeting.activeTargetFrame=nil
+first.running=nil; second.running=nil
+sort(addon)
+assert(not next(container.bars), 'Stopped timers must be purged even after inherited hiding')
+assert(frame.phyzTimerHeight==0)
+point=frame.BottomFrame.points[#frame.BottomFrame.points]
+assert(point[5]==42, 'Stopping all timers must reclaim reserved space')
+''')
+print('Footer/timers: matching icon geometry, one/two timer strips, flat stacking and released space passed.')
+
+on_hide = re.search(r'local function OnHide\(self\).*?^end', timer_source, re.M | re.S)[0]
+lua.globals().timer_hide_factory = lua.execute('return function(RXPFrame, BarContainer, addon)\n' + on_hide + '\nreturn OnHide end')
+lua.execute(r'''
+local root,container,bar=NewFrame(),{bars={}},NewFrame()
+root:Hide(); bar.phyzDocked=true; bar.running=true
+function bar:GetLabel() return 'Flight' end
+container.bars.Flight=bar
+local engine={SortTimers=function() error('Inherited hide must not discard a running timer') end}
+local hide=timer_hide_factory(root,container,engine)
+hide(bar)
+assert(container.bars.Flight==bar)
+''')
+print('Timer minimization: running countdown survives inherited parent hiding.')

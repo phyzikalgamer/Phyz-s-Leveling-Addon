@@ -232,6 +232,7 @@ function addon.ToggleGuideMinimized()
     else
         frame.phyzMinimizedBar:Hide()
         frame:Show()
+        if addon.SortTimers and frame.BarContainer then addon:SortTimers() end
     end
 end
 
@@ -316,7 +317,7 @@ local function ApplySkin()
     progress.label:SetText(total > 0 and string.format('ROUTE %d / %d', current, total) or 'Choose a guide')
     body:ClearAllPoints()
     body:SetPoint('TOPLEFT', frame, 'TOPLEFT', 16, -91)
-    body:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, 42)
+    body:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, 42 + (frame.phyzTimerHeight or 0))
     body:ClearBackdrop()
     footer:ClearAllPoints()
     footer:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 16, 12)
@@ -326,8 +327,7 @@ local function ApplySkin()
     footer.bg:Hide()
     footer.text:Hide()
     footer.cog:SetParent(footer)
-    local buttons = {footer.cog, addon.phyzCurrentButton, addon.questCheckButton}
-    local labels = {'Settings', addon.IsGuideFocusMode() and 'All steps' or 'Active tasks', 'Check quests'}
+    local labels = {'', addon.IsGuideFocusMode() and 'All steps' or 'Active tasks'}
     if not frame.phyzBagCleanupButton then
         local button = CreateFrame('Button', nil, footer, 'UIPanelButtonTemplate')
         button:SetSize(22, 23)
@@ -344,21 +344,41 @@ local function ApplySkin()
         button:SetScript('OnLeave', function() GameTooltip:Hide() end)
         frame.phyzBagCleanupButton = button
     end
-    local width = math.max(42, (frame:GetWidth() - 87) / 3)
-    frame.phyzBagCleanupButton:ClearAllPoints()
-    frame.phyzBagCleanupButton:SetPoint('LEFT', footer, 'LEFT', width + 7, 0)
-    frame.phyzBagCleanupButton:SetFrameLevel(footer:GetFrameLevel() + 2)
-    for i, button in ipairs(buttons) do
-        local native = NativeButton(button, labels[i])
+    local function IconButton(original, texture, tooltip, x)
+        local native = NativeButton(original, '')
+        if not native.phyzIcon then
+            native.phyzIcon = native:CreateTexture(nil, 'ARTWORK')
+            native.phyzIcon:SetSize(16, 16)
+            native.phyzIcon:SetPoint('CENTER')
+        end
+        native.phyzIcon:SetTexture(texture)
         native:ClearAllPoints()
-        native:SetPoint('LEFT', footer, 'LEFT', (i - 1) * (width + 7) + (i > 1 and 29 or 0), 0)
-        native:SetSize(width, 23)
+        native:SetPoint('LEFT', footer, 'LEFT', x, 0)
+        native:SetSize(24, 23)
         native:SetFrameLevel(footer:GetFrameLevel() + 2)
+        native:SetScript('OnEnter', function(self)
+            GameTooltip:SetOwner(self, 'ANCHOR_TOP')
+            GameTooltip:SetText(tooltip, 1, 0.82, 0)
+            GameTooltip:Show()
+        end)
+        native:SetScript('OnLeave', function() GameTooltip:Hide() end)
     end
+    IconButton(footer.cog, 'Interface/Icons/Trade_Engineering', 'Settings and guides', 0)
+    IconButton(addon.questCheckButton, 'Interface/Buttons/UI-CheckBox-Check', 'Check completed guide quests', 60)
+    frame.phyzBagCleanupButton:ClearAllPoints()
+    frame.phyzBagCleanupButton:SetPoint('LEFT', footer, 'LEFT', 30, 0)
+    frame.phyzBagCleanupButton:SetSize(24, 23)
+    frame.phyzBagCleanupButton:SetFrameLevel(footer:GetFrameLevel() + 2)
+    local view = NativeButton(addon.phyzCurrentButton, labels[2])
+    view:ClearAllPoints()
+    view:SetPoint('LEFT', footer, 'LEFT', 90, 0)
+    view:SetSize(math.max(70, frame:GetWidth() - 126), 23)
+    view:SetFrameLevel(footer:GetFrameLevel() + 2)
     footer.icon:ClearAllPoints()
     footer.icon:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -2, 2)
     SkinScrollBar()
-    if addon.DockActiveTargets then addon.DockActiveTargets() end
+    if addon.SortTimers and frame.BarContainer then addon:SortTimers()
+    elseif addon.DockActiveTargets then addon.DockActiveTargets() end
 end
 
 local skinRunning, skinPending = false, false
@@ -506,8 +526,8 @@ function addon.DockActiveTargets()
     end
     local panel = frame.phyzTargetPanel
     panel:ClearAllPoints()
-    panel:SetPoint('BOTTOMLEFT', frame.Footer, 'TOPLEFT', 0, 7)
-    panel:SetPoint('BOTTOMRIGHT', frame.Footer, 'TOPRIGHT', 0, 7)
+    panel:SetPoint('BOTTOMLEFT', frame.Footer, 'TOPLEFT', 0, 7 + (frame.phyzTimerHeight or 0))
+    panel:SetPoint('BOTTOMRIGHT', frame.Footer, 'TOPRIGHT', 0, 7 + (frame.phyzTimerHeight or 0))
     local count, first = 0, nil
     local columns = math.max(1, math.floor((frame:GetWidth() - 38) / 32))
     if target then
@@ -551,7 +571,7 @@ function addon.DockActiveTargets()
         panel.caption:SetPoint('TOPLEFT', panel, 'TOPLEFT', 44, -30)
         panel.caption:SetPoint('RIGHT', panel, 'RIGHT', -10, 0)
     end
-    frame.BottomFrame:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, count > 0 and 51 + height or 42)
+    frame.BottomFrame:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, (count > 0 and 51 + height or 42) + (frame.phyzTimerHeight or 0))
 end
 hooksecurefunc(addon.targeting, 'CreateTargetFrame', addon.DockActiveTargets)
 hooksecurefunc(addon.targeting, 'UpdateTargetFrame', addon.DockActiveTargets)

@@ -64,9 +64,10 @@ path data, and the minimap uses waypoint markers.
 | Control | Action |
 | --- | --- |
 | `/phyz` or `/phyzleveling` | Open addon options. |
-| **Settings** | Open the guide and settings menu. |
+| **Gear icon** | Open the guide and settings menu. |
 | **All steps / Active tasks** | Switch between the full guide overview and the compact task list. |
-| **Check quests** | Check this guide against quests your character has turned in. |
+| **Check-mark icon** | Check this guide against quests your character has turned in. |
+| **Backpack icon** | Review items linked to quests you have handed in. |
 | Target portrait | Click to target or retarget the displayed NPC or creature. |
 | Quest-item icon | Click to use the item associated with that step. |
 
@@ -106,3 +107,5 @@ Use `/phyz bags`, the backpack button beside Settings, or **Quest Cleanup → Re
 The **ROUTE** counter follows the guide engine's main sequence. **Do now** is that main instruction; **Along the way** tasks stay active while you continue, so their step numbers can be lower. The navigation arrow continues to use RestedXP's waypoint logic.
 
 Use **All steps** to inspect past and upcoming instructions, then **Active tasks** to return to the compact view. Each view remembers its own height. Manual completion and reopening remain available from a step's right-click menu. The integrated active view replaces the separate Active Steps boxes by default.
+
+Flight, boat and guide countdowns have a dedicated strip above the footer. When timers stop, their space returns to the task list.

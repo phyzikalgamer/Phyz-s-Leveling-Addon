@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.17 — 2026-12-12
+
+- Align Settings, bags and quest checks as matching icon buttons beside a wider view toggle. Tooltips preserve each action label.
+- Give flight, boat and other guide timers a reserved strip above the footer, moving targets and step content above it.
+- Stack timers with flat anchors, release their space when stopped, and keep footer controls visible during travel.
+
 ## 0.4.16 — 2026-12-12
 
 - Make the route engine step primary again; earlier concurrent tasks no longer replace the route counter.
