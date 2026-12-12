@@ -431,16 +431,21 @@ function addon.DockActiveItems()
         root.phyzItemClip = clip
     end
     local clip = root.phyzItemClip
-    local changed, external = false, false
+    local changed = false
     local counts = {}
+    items.phyzInlineManaged = true
+    local enabled = not addon.settings.profile.disableItemWindow and addon.settings.profile.showEnabled ~= false
     for index, button in ipairs(items.buttonList or {}) do
         if button:IsShown() then
             local owner
             for _, step in ipairs(root.activeSteps or {}) do
-                local matches = button.spell and step.activeSpells and step.activeSpells[button.itemId]
-                    or not button.spell and button.itemId and step.activeItems and step.activeItems[button.itemId]
-                if matches and root.ScrollChild.framePool[step.index] then
-                    owner = root.ScrollChild.framePool[step.index]
+                local matches = button.macro and step.activeMacros and step.activeMacros[button.macroKey]
+                    or button.spell and step.activeSpells and step.activeSpells[button.itemId]
+                    or not button.spell and not button.macro and button.itemId and step.activeItems and step.activeItems[button.itemId]
+                local row = root.ScrollChild.framePool[step.index]
+                if enabled and matches ~= nil and matches ~= false and step.active and not IsFinishedStep(step)
+                    and IsNavigableStep(step) and row and row.step == step then
+                    owner = row
                     if step.index == addon.GetGuideProgress() then break end
                 end
             end
@@ -455,15 +460,8 @@ function addon.DockActiveItems()
                 button.phyzOwner, button.phyzSlot = owner, counts[owner]
                 end
             else
-                -- Unmatched spells/macros keep their original working container.
-                if button.phyzOwner ~= items or button.phyzSlot ~= index then
-                button:ClearAllPoints()
-                button:SetParent(items)
-                button:SetPoint('BOTTOMLEFT', items, 'BOTTOMLEFT', 4 + (index - 1) * 27, 2)
-                button:SetSize(25, 25)
-                button.phyzOwner, button.phyzSlot = items, index
-                end
-                external = true
+                -- Orphaned actions must not resurrect the old floating window.
+                button:Hide()
             end
         end
     end
@@ -474,9 +472,9 @@ function addon.DockActiveItems()
         end
     end
     -- A transparent legacy container must not intercept world clicks.
-    items:EnableMouse(external)
-    if items.title then items.title:EnableMouse(external) end
-    items:SetAlpha(external and 1 or 0)
+    items:EnableMouse(false)
+    if items.title then items.title:EnableMouse(false) end
+    items:SetAlpha(0)
     if changed then addon.updateBottomFrame = true end
 end
 hooksecurefunc(addon, 'UpdateItemFrame', addon.DockActiveItems)

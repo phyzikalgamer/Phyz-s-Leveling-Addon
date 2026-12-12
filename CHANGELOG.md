@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.18 — 2026-12-12
+
+- Filter disabled and orphaned spell/item/macro actions out of the classic guide presentation.
+- Keep action ordering stable and avoid rewriting unchanged secure button attributes, textures and visibility.
+- Match macros to their active step and prevent unmatched actions from restoring the old floating item window.
+- Avoid bag scans when no usable item actions are requested, use known slots for cooldown lookup, and retain unchanged cooldown animations.
+- Respect item-window visibility settings for inline actions. Gameplay smoothness requires in-game confirmation.
+
 ## 0.4.17 — 2026-12-12
 
 - Align Settings, bags and quest checks as matching icon buttons beside a wider view toggle. Tooltips preserve each action label.

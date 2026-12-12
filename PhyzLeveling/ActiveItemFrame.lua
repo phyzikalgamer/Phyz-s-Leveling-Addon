@@ -42,30 +42,45 @@ end
 
 addon.GetItemCooldown = GetItemCooldown
 
+local function HasActiveOwner(kind, id)
+    if not addon.activeTheme or addon.activeTheme.name ~= 'WoW Classic'
+        or addon.v2:IsGuideWindowEnabled() then return true end
+    for _, step in ipairs(addon.RXPFrame.activeSteps or {}) do
+        local actions = step[kind]
+        if step.active and not step.completed and not step.hidewindow and not step.hidetip
+            and (not addon.currentGuide or not addon.currentGuide.steps or addon.currentGuide.steps[step.index] == step)
+            and actions and actions[id] ~= nil and actions[id] ~= false
+            and not (PHYZ2CData and PHYZ2CData.stepSkip and PHYZ2CData.stepSkip[step.index])
+            and not (addon.IsQuestCheckedStep and addon.IsQuestCheckedStep(step)) then return true end
+    end
+    return false
+end
+
 local function GetActiveItemList(ref)
     local itemList = {}
     local activeItems = {}
     local activeSpells = {}
     local activeMacros = {}
-    --[[
-    if not (ref and ref.activeItems) then
-        ref = addon
-    end]]
     ref = addon
+    local wantedItems = {}
+    for id, arg in pairs(ref.activeItems or {}) do
+        if arg and HasActiveOwner('activeItems', id) then wantedItems[id] = arg end
+    end
 
     if ref.activeSpells then
         for spellId,arg in pairs(ref.activeSpells) do
             --print(arg)
-            if (addon.IsPlayerSpell(spellId) or arg == "p") and not activeSpells[spellId] then
+            if arg ~= false and HasActiveOwner("activeSpells", spellId) and
+                (addon.IsPlayerSpell(spellId) or arg == "p") and not activeSpells[spellId] then
                 local name, rank, icon = GetSpellInfo(spellId)
                 activeSpells[spellId] = true
-                table.insert(itemList, {
+                if name then table.insert(itemList, {
                     name = name,
                     texture = icon,
                     spell = true,
                     id = spellId,
                     arg = arg,
-                })
+                }) end
             end
         end
     end
@@ -73,7 +88,7 @@ local function GetActiveItemList(ref)
     if ref.activeMacros then
         for id,arg in pairs(ref.activeMacros) do
             --print(arg)
-            if not activeMacros[id] then
+            if arg ~= false and HasActiveOwner("activeMacros", id) and not activeMacros[id] then
                 local icon,name = id:match("(%d+):(.*)")
                 icon = tonumber(icon)
                 if not icon or icon == 0 then
@@ -86,6 +101,7 @@ local function GetActiveItemList(ref)
                         name = name,
                         texture = icon,
                         macro = true,
+                        macroKey = id,
                         arg = arg,
                     })
                 end
@@ -93,9 +109,10 @@ local function GetActiveItemList(ref)
         end
     end
 
+    if next(wantedItems) then
     for i = 1, _G.INVSLOT_LAST_EQUIPPED do
         local id = GetInventoryItemID("player", i)
-        local arg = ref.activeItems[id]
+        local arg = wantedItems[id]
         if id and arg then
             local itemName, _, _, _, _, _, _, _, _, itemTexture, _, classID =
                 GetItemInfo(id)
@@ -114,7 +131,7 @@ local function GetActiveItemList(ref)
         for slot = 1, GetContainerNumSlots(bag) do
             local id = GetContainerItemID(bag, slot)
             -- local spell = GetItemSpell(id)
-            local arg = ref.activeItems[id]
+            local arg = wantedItems[id]
             if id and arg and not activeItems[id] then
                 activeItems[id] = true
                 local itemName, _, _, _, _, _, _, _, _, itemTexture, _, classID =
@@ -132,7 +149,7 @@ local function GetActiveItemList(ref)
         end
     end
 
-    for id,arg in pairs(ref.activeItems) do
+    for id,arg in pairs(wantedItems) do
         local toy = C_ToyBox and PlayerHasToy(id)
         if not activeItems[id] and (arg == "p" or toy) then
             activeItems[id] = true
@@ -154,6 +171,13 @@ local function GetActiveItemList(ref)
         end
     end
 
+    end
+    table.sort(itemList, function(a,b)
+        local ak = (a.macro and 'macro:' or a.spell and 'spell:' or 'item:') .. tostring(a.macroKey or a.id)
+        local bk = (b.macro and 'macro:' or b.spell and 'spell:' or 'item:') .. tostring(b.macroKey or b.id)
+        if ak ~= bk then return ak < bk end
+        return (a.invSlot or -1) < (b.invSlot or -1)
+    end)
     return itemList
 end
 
@@ -181,6 +205,10 @@ local function UpdateCooldowns()
             local start,duration
             if btn.spell then
                 start,duration = GetSpellCooldown(id)
+            elseif btn.bag and btn.slot and GetContainerItemID(btn.bag, btn.slot) == id then
+                start,duration = GetContainerItemCooldown(btn.bag, btn.slot)
+            elseif btn.invSlot and _G.GetInventoryItemCooldown then
+                start,duration = _G.GetInventoryItemCooldown('player', btn.invSlot)
             else
                 start,duration = GetItemCooldown(id)
             end
@@ -188,9 +216,13 @@ local function UpdateCooldowns()
             if not (addon.IsSecretValue(start) or addon.IsSecretValue(duration)) and start and duration then
                 --remaining = start + duration - GetTime()
                 --cd = FormatCooldown(start,remaining,enable)
-                btn.cooldown:SetCooldown(start,duration)
+                if btn.phyzCooldownStart ~= start or btn.phyzCooldownDuration ~= duration then
+                    btn.cooldown:SetCooldown(start,duration)
+                    btn.phyzCooldownStart, btn.phyzCooldownDuration = start, duration
+                end
             else
                 btn.cooldown:Clear()
+                btn.phyzCooldownStart, btn.phyzCooldownDuration = nil, nil
             end
             -- print(cd)
             --[[if cd ~= btn.cd then
@@ -402,6 +434,14 @@ function addon.UpdateItemFrame(itemFrame)
 
     local buttonList = itemFrame.buttonList
     local itemList = GetActiveItemList()
+    local signature = {tostring(addon.settings.profile.disableItemWindow), tostring(addon.settings.profile.showEnabled)}
+    for _, item in ipairs(itemList) do
+        signature[#signature+1] = table.concat({tostring(item.id), tostring(item.macroKey),
+            tostring(item.spell), tostring(item.arg), tostring(item.name), tostring(item.texture),
+            tostring(item.bag), tostring(item.slot), tostring(item.invSlot)}, '\031')
+    end
+    signature = table.concat(signature, '\030')
+    if itemFrame.phyzActionSignature == signature then return end
 
     itemFrame.title:SetSize(itemFrame.title.text:GetStringWidth() + 10, 19)
     local i = 0
@@ -470,8 +510,9 @@ function addon.UpdateItemFrame(itemFrame)
             btn:SetAttribute(attribute, item.name)
         end
 
-        if btn.itemId ~= item.id and btn.cooldown then
+        if (btn.itemId ~= item.id or btn.spell ~= item.spell) and btn.cooldown then
             btn.cooldown:Clear()
+            btn.phyzCooldownStart, btn.phyzCooldownDuration = nil, nil
         end
         btn.itemId = item.id
         btn.bag = item.bag
@@ -480,13 +521,14 @@ function addon.UpdateItemFrame(itemFrame)
         btn.spell = item.spell
         btn.toy = item.toy
         btn.macro = item.macro
+        btn.macroKey = item.macroKey
         btn.name = item.name
 
         btn.icon:SetTexture(item.texture)
         btn:Show()
     end
     -- print("s:",i)
-    if i > 0 then itemFrame:SetAlpha(1) end
+    if i > 0 and not itemFrame.phyzInlineManaged then itemFrame:SetAlpha(1) end
 
     if i == 0 or addon.settings.profile.disableItemWindow or not addon.settings.profile.showEnabled then
         itemFrame:Hide()
@@ -498,6 +540,7 @@ function addon.UpdateItemFrame(itemFrame)
     local width = math.max(itemFrame.title:GetWidth() + 10, i * 27 + 8)
     itemFrame:SetWidth(width);
     UpdateCooldowns()
+    itemFrame.phyzActionSignature = signature
 
 end
 

@@ -223,7 +223,7 @@ assert(target.parent==parent and addon.RXPFrame.phyzTargetPanel==nil, 'Do not re
 InCombatLockdown=function() return false end
 -- Inline item layout preserves the original secure action and item identity.
 local item=NewFrame(); item.itemId=123; item.attributes={type1='item',item='item:123'}
-local itemRow=NewFrame(); itemRow.text=NewFrame(); itemRow.step={index=9,activeItems={[123]=true}}
+local itemRow=NewFrame(); itemRow.text=NewFrame(); itemRow.step={index=9,active=true,activeItems={[123]=true}}
 addon.RXPFrame.ScrollChild={framePool={[9]=itemRow}}
 addon.RXPFrame.activeSteps={itemRow.step}
 addon.activeItemFrame=NewFrame(); addon.activeItemFrame.buttonList={item}
@@ -709,3 +709,98 @@ hide(bar)
 assert(container.bars.Flight==bar)
 ''')
 print('Timer minimization: running countdown survives inherited parent hiding.')
+
+# Exercise the real active-action list and secure-button update function, not a
+# copied algorithm: disabled/orphaned actions and 100 identical updates.
+action_source = (ROOT / 'PhyzLeveling' / 'ActiveItemFrame.lua').read_text(encoding='utf-8')
+owner = re.search(r'local function HasActiveOwner\(kind, id\).*?^end', action_source, re.M | re.S)[0]
+actions = re.search(r'local function GetActiveItemList\(ref\).*?^end', action_source, re.M | re.S)[0]
+update_items = re.search(r'function addon.UpdateItemFrame\(itemFrame\).*?^end', action_source, re.M | re.S)[0]
+lua.globals().actions_factory = lua.execute("return function(addon) local format=string.format; local GetSpellInfo=function(id) return 'Spell '..id,'',123 end; local GetItemInfo=function(id) return 'Item '..id,nil,nil,nil,nil,nil,nil,nil,nil,123 end; local GetInventoryItemID=function() end; local GetContainerNumSlots=function() addon.bagScans=(addon.bagScans or 0)+1; return 1 end; local GetContainerItemID=function() return 123 end; local UpdateCooldowns=function() end;\n" + owner + '\n' + actions + '\n' + update_items + '\nreturn GetActiveItemList,addon.UpdateItemFrame end')
+lua.execute(r'''
+INVSLOT_LAST_EQUIPPED=0; BACKPACK_CONTAINER=0; KEYRING_CONTAINER=nil; NUM_BAG_FRAMES=0
+local methods=getmetatable(NewFrame()).__index
+function methods:GetStringWidth() return 40 end
+function methods:SetAttribute(k,v) self.attributes=self.attributes or {}; self.attributes[k]=v; self.attributeWrites=(self.attributeWrites or 0)+1 end
+function methods:Clear() self.clearCalls=(self.clearCalls or 0)+1 end
+local engine={activeTheme={name='WoW Classic'},v2={},player={},
+ settings={profile={showEnabled=true}},activeSpells={[100]=true,[150]=true,[200]=false},
+ activeItems={[123]=true},activeMacros={['123:Test']='/cast Test'}}
+function engine.v2:IsGuideWindowEnabled() return false end
+function engine.IsPlayerSpell() return true end
+local step={index=42,active=true,activeSpells={[100]=true,[200]=true},activeItems={[123]=true},activeMacros={['123:Test']=true}}
+engine.RXPFrame={activeSteps={step}}
+local list,update=actions_factory(engine)
+local found=list()
+assert(#found==3 and found[1].id==123 and found[2].macroKey=='123:Test' and found[3].id==100)
+local frame=NewFrame(); frame.title=NewFrame(); frame.title.text=NewFrame(); frame.buttonList={}; frame.phyzInlineManaged=true; frame.alpha=0
+for i=1,3 do
+ local b=NewFrame(); b.icon=NewFrame(); b.cooldown=NewFrame(); frame.buttonList[i]=b
+end
+engine.activeItemFrame=frame
+update(frame)
+local writes=0
+for _,b in ipairs(frame.buttonList) do writes=writes+(b.attributeWrites or 0) end
+for i=1,100 do update(frame) end
+local after=0
+for _,b in ipairs(frame.buttonList) do after=after+(b.attributeWrites or 0) end
+assert(after==writes and frame.alpha==0, 'Identical refreshes must not rewrite secure actions or restore the floating frame')
+engine.activeSpells[100]=false
+update(frame)
+assert(not frame.buttonList[3].shown, 'Removed spells must disappear from the reused pool')
+engine.activeItems={}
+local scans=engine.bagScans
+list()
+assert(engine.bagScans==scans, 'Spell/macro-only lists must not scan bags')
+engine.activeItems={[123]=false}
+list()
+assert(engine.bagScans==scans, 'Disabled item entries must not trigger bag scans')
+engine.currentGuide={steps={[42]={index=42}}}
+assert(#list()==0, 'Previous-guide action ownership must not survive a guide switch')
+engine.currentGuide=nil
+step.active=false
+assert(#list()==0, 'Actions from inactive steps must not appear')
+InCombatLockdown=function() return true end
+local cached=frame.phyzActionSignature
+update(frame)
+assert(frame.phyzActionSignature==cached, 'Secure action changes must defer in combat')
+InCombatLockdown=function() return false end
+''')
+# Orphaned and disabled inline actions must not fall back to the floating box.
+lua.execute(r'''
+local frame=addon.RXPFrame
+frame.ScrollChild={framePool={}}
+frame.activeSteps={}
+local orphan=NewFrame(); orphan.spell=true; orphan.itemId=999
+addon.activeItemFrame=NewFrame(); addon.activeItemFrame.buttonList={orphan}
+addon.DockActiveItems()
+assert(not orphan.shown and addon.activeItemFrame.alpha==0)
+local row=NewFrame(); row.step={index=46,active=true,activeMacros={['123:Test']=true}}
+frame.ScrollChild.framePool[46]=row; frame.activeSteps={row.step}
+local macro=NewFrame(); macro.macro=true; macro.macroKey='123:Test'
+macro.attributes={type1='macro',macrotext='/cast Test'}
+addon.activeItemFrame.buttonList={macro}
+addon.DockActiveItems()
+assert(macro.parent==frame.phyzItemClip and row.phyzInlineItems==1)
+assert(macro.attributes.macrotext=='/cast Test')
+addon.settings.profile.disableItemWindow=true
+addon.DockActiveItems()
+assert(not macro.shown and row.phyzInlineItems==nil)
+addon.settings.profile.disableItemWindow=false
+macro:Show()
+row.step={index=46,active=true}
+addon.DockActiveItems()
+assert(not macro.shown, 'Stale guide rows must not receive old spell/macro buttons')
+''')
+cooldowns = re.search(r'local function UpdateCooldowns\(\).*?^end', action_source, re.M | re.S)[0]
+lua.globals().cooldown_factory = lua.execute("return function(addon) local GetContainerItemID=function() return 123 end; local GetContainerItemCooldown=function() return 10,30,1 end; local GetItemCooldown=function() error('Known bag slots must not trigger full bag searches') end; local GetSpellCooldown=function() return 10,30 end;\n" + cooldowns + '\nreturn UpdateCooldowns end')
+lua.execute(r'''
+local b=NewFrame(); b.itemId=123; b.bag=0; b.slot=1; b.cooldown=NewFrame()
+function b.cooldown:SetCooldown() self.setCalls=(self.setCalls or 0)+1 end
+local engine={activeItemFrame=NewFrame(),IsSecretValue=function() return false end}
+engine.activeItemFrame.buttonList={b}
+local update=cooldown_factory(engine)
+update(); update()
+assert(b.cooldown.setCalls==1, 'Unchanged cooldowns must not restart their animation')
+''')
+print('Action flicker/performance: active ownership, false entries, 100 unchanged updates, orphan suppression, macro actions, combat and cooldown caching passed.')
