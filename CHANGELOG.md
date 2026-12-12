@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.16 — 2026-12-12
+
+- Make the route engine step primary again; earlier concurrent tasks no longer replace the route counter.
+- Default to a compact Active tasks view: Do now first, followed by unfinished Along the way tasks.
+- Replace My step with an All steps / Active tasks toggle and remember a separate height for each view.
+- Label upcoming instructions in the overview, preserve manual completion and keep engine routing unchanged.
+- Reuse the existing flat row pool; excluded rows take no space and do not intercept clicks.
+- Hide the empty target section and remove the extra blank viewport beneath short active-task lists.
+
 ## 0.4.15 — 2026-12-10
 
 - Show only unprotected quest items with an associated quest the game confirms was handed in.

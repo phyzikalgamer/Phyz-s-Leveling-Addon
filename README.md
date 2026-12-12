@@ -17,7 +17,8 @@ buttons from one window.
 - A highlighted current step and greyed-out completed steps.
 - **My step** button to bring the current step back to the top of the list.
 - **Check quests** button to mark fully completed quest steps using your character's turned-in quest history. Steps with other unfinished actions remain open.
-- Clickable active targets in their own section of the window.
+- Compact active tasks with the main route instruction first, plus separately labelled tasks to do along the way.
+- Clickable active targets in their own section, hidden automatically when empty.
 - Active quest-item buttons beside their step, with tooltips and cooldowns.
 - RestedXP's waypoint arrow and map/minimap markers.
 - Adjustable window size, font size and visibility settings.
@@ -64,7 +65,7 @@ path data, and the minimap uses waypoint markers.
 | --- | --- |
 | `/phyz` or `/phyzleveling` | Open addon options. |
 | **Settings** | Open the guide and settings menu. |
-| **My step** | Align the current step with the top of the list. |
+| **All steps / Active tasks** | Switch between the full guide overview and the compact task list. |
 | **Check quests** | Check this guide against quests your character has turned in. |
 | Target portrait | Click to target or retarget the displayed NPC or creature. |
 | Quest-item icon | Click to use the item associated with that step. |
@@ -99,3 +100,9 @@ retain their own licenses. See [LICENSE](PhyzLeveling/LICENSE) and [NOTICE.md](P
 ### Review leftover quest items
 
 Use `/phyz bags`, the backpack button beside Settings, or **Quest Cleanup → Review quest items in bags**. The list shows only items linked to quests the game confirms you have handed in, excluding known active-quest and unfinished current-guide needs. Items without a reliable quest link are omitted. Each deletion requires confirmation; a completed quest link does not rule out every other use. Only carried bags are scanned.
+
+### Following the route
+
+The **ROUTE** counter follows the guide engine's main sequence. **Do now** is that main instruction; **Along the way** tasks stay active while you continue, so their step numbers can be lower. The navigation arrow continues to use RestedXP's waypoint logic.
+
+Use **All steps** to inspect past and upcoming instructions, then **Active tasks** to return to the compact view. Each view remembers its own height. Manual completion and reopening remain available from a step's right-click menu. The integrated active view replaces the separate Active Steps boxes by default.

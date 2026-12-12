@@ -139,7 +139,7 @@ lua.execute(r'''
 addon.questCheckButton=NewFrame()
 addon.settings:InitializeDatabase()
 addon.SetupGuideWindow()
-assert(addon.RXPFrame.phyzProgress.label.textValue=='STEP 9 / 20')
+assert(addon.RXPFrame.phyzProgress.label.textValue=='ROUTE 9 / 20')
 assert(addon.RXPFrame.phyzProgress.value==8)
 assert(addon.RXPFrame.phyzChrome.template=='ButtonFrameTemplate')
 assert(addon.RXPFrame.phyzChrome.TitleText.textValue=='Phyz Leveling')
@@ -192,7 +192,7 @@ assert(PendingTimers()==0, 'Layout re-entry must not schedule another resize')
 local before=addon.RXPFrame.clearCount
 for i=10,20 do addon.SetStep(i) end
 assert(addon.RXPFrame.clearCount==before, 'Advancing steps must not rebuild window chrome')
-assert(addon.RXPFrame.phyzProgress.label.textValue=='STEP 20 / 20')
+assert(addon.RXPFrame.phyzProgress.label.textValue=='ROUTE 20 / 20')
 NotifyLayout=false
 progressIndex=9
 local row=NewFrame(); row.text=NewFrame(); row.step={index=8,completed=true,elements={}}
@@ -244,6 +244,7 @@ layout = re.search(r'local function LayoutGuideRows\(\).*?^end', source, re.M | 
 factory = lua.execute('return function(ScrollChild, ScrollFrame, stepPos)\n' + layout + '\nreturn LayoutGuideRows end')
 lua.globals().layout_factory = factory
 lua.execute(r'''
+addon.settings.profile.phyzFocusMode=false
 local container, viewport, positions=NewFrame(),NewFrame(),{}
 viewport.height=180
 container.framePool={}
@@ -312,22 +313,22 @@ local travel={index=102,active=true,sticky=true,elements={}}
 local rare={index=103,active=true,sticky=true,elements={}}
 local completed={index=101,active=true,sticky=true,completed=true}
 addon.RXPFrame.activeSteps={rare,completed,travel}
-assert(addon.GetCurrentGuideStep()==102)
+assert(addon.GetCurrentGuideStep()==105)
 addon.phyzCurrentButton.phyzNative.scripts.OnClick()
-assert(addon.scrolled==102 and progressIndex==105, 'My step must show active sticky tasks without rewinding engine progress')
+assert(addon.scrolled==105 and progressIndex==105, 'View toggle must preserve the main route progress')
 addon.SetStep(105)
-assert(addon.RXPFrame.phyzProgress.label.textValue=='STEP 102 / 126')
+assert(addon.RXPFrame.phyzProgress.label.textValue=='ROUTE 105 / 126')
 local row=NewFrame(); row.text=NewFrame(); row.step=travel
 addon.FormatGuideRow(row,'Travel')
-assert(row.phyzStyleState=='current')
+assert(row.phyzStyleState=='future')
 travel.completed=true
-assert(addon.GetCurrentGuideStep()==103)
+assert(addon.GetCurrentGuideStep()==105)
 PHYZ2CData.stepSkip[103]=true
 assert(addon.GetCurrentGuideStep()==105)
 PHYZ2CData.stepSkip[103]=nil
 addon.RXPFrame.activeSteps={}
 ''')
-print('Sticky-step regression: engine progress 105, active step 102, completion and skipped tasks passed.')
+print('Concurrent-task regression: earlier task 102 does not replace route 105; completion and skipped tasks passed.')
 
 # Execute the real home handler; reject any attempts to dismiss or synthesize
 # confirmation, then verify completion only after server acknowledgement.
@@ -395,7 +396,7 @@ assert(not addon.IsManuallyCompletedStep(step), 'Different instructions must not
 step.stepId='manual-59'
 addon.SetManualStepCompletion(59,false)
 assert(not addon.IsQuestCheckedStep(step) and not PHYZ2CData.stepSkip[59])
-assert(not step.elements[1].completed and addon.GetCurrentGuideStep()==59)
+assert(not step.elements[1].completed and addon.GetCurrentGuideStep()==65)
 step.sticky=false; step.active=nil
 addon.SetManualStepCompletion(59,false)
 assert(progressIndex==59, 'Reopening an ordinary step must return to it')
@@ -418,7 +419,7 @@ assert(addon.scrolled==61 and progressIndex==59)
 -- Earlier unfinished concurrent tasks still take priority.
 local prior=guide.steps[58]; prior.active=true; prior.sticky=true
 addon.RXPFrame.activeSteps={prior}
-assert(addon.GetCurrentGuideStep()==58)
+assert(addon.GetCurrentGuideStep()==61)
 prior.completed=true
 assert(addon.GetCurrentGuideStep()==61)
 -- Undo must make the earlier ordinary step selectable again.
@@ -446,7 +447,7 @@ local row=NewFrame(); row.step=hidden; row.phyzRowHidden=true
 addon.RXPFrame.ScrollChild={framePool={[55]=row}}
 assert(addon.GetCurrentGuideStep()==60)
 row.phyzRowHidden=false
-assert(addon.GetCurrentGuideStep()==55, 'Visible unfinished concurrent tasks must remain navigable')
+assert(addon.GetCurrentGuideStep()==60, 'Concurrent tasks must not override the route step')
 hidden.hidewindow=true; progressIndex=55
 assert(addon.GetCurrentGuideStep()==59, 'Forward selection must skip hidden and completed rows')
 addon.RXPFrame.activeSteps={}
@@ -585,3 +586,63 @@ assert(item.blocked and item.reason:find('still in your log',1,true), 'Legacy co
 assert(#cleanupAddon.ScanBagQuestItems()==0, 'Ready-to-hand-in items must be absent from the cleanup list')
 ''')
 print('Quest item protection: modern and legacy completed-quest tooltip matches and unverified deletion blocking passed.')
+
+# Active-task presentation: real row layout, flat anchors, main route first,
+# concurrent tasks included, completed/future rows excluded without click boxes.
+lua.execute(r'''
+PHYZ2CData.stepSkip={}; PHYZ2CData.phyzManualCompleted={}
+addon.currentGuide={key='focus-test',steps={}}
+addon.settings.profile.phyzFocusMode=true
+progressIndex=46
+local container,viewport,positions=NewFrame(),NewFrame(),{}
+viewport.height=240; container.framePool={}
+for i=1,68 do
+ local step={index=i,elements={}}
+ local row=NewFrame(); row.step=step; row.index=i; row.height=60; row.text=NewFrame()
+ addon.currentGuide.steps[i]=step; container.framePool[i]=row
+end
+local steps=addon.currentGuide.steps
+steps[32].active=true; steps[32].sticky=true
+steps[33].active=true; steps[33].completed=true
+steps[34].active=true; steps[34].sticky=true
+steps[46].active=true
+addon.RXPFrame.activeSteps={steps[32],steps[33],steps[34],steps[46]}
+addon.RXPFrame.ScrollChild=container
+assert(addon.GetCurrentGuideStep()==46, 'Along-the-way task 32 must not replace route 46')
+local layout=layout_factory(container,viewport,positions)
+layout()
+assert(container.framePool[46].phyzRowY==3)
+assert(container.framePool[32].phyzRowY==66 and container.framePool[34].phyzRowY==129)
+assert(container.framePool[33].alpha==0 and container.framePool[47].alpha==0)
+assert(container.framePool[47].EnableMouseArgs[1]==false, 'Excluded rows must not intercept clicks')
+assert(container.height==240, 'Short active view must not add an empty scrollable viewport')
+local anchors=container.framePool[46].pointCount
+layout()
+assert(container.framePool[46].pointCount==anchors, 'Unchanged active rows must keep their anchors')
+assert(addon.FormatGuideRow(container.framePool[46],'Main instruction'):find('Do now - Step 46',1,true))
+assert(addon.FormatGuideRow(container.framePool[32],'Kill roaming boss'):find('Along the way - Step 32',1,true))
+addon.settings.profile.phyzFocusMode=false
+layout()
+assert(container.framePool[32].phyzRowY < container.framePool[46].phyzRowY)
+assert(container.framePool[47].alpha==1 and container.framePool[47].EnableMouseArgs[1])
+assert(addon.FormatGuideRow(container.framePool[47],'Later instruction'):find('Upcoming - Step 47',1,true))
+-- The view button preserves progress and restores the height saved for each mode.
+addon.RXPFrame.height=570
+addon.phyzCurrentButton.phyzNative.scripts.OnClick()
+assert(addon.settings.profile.phyzFocusMode and addon.settings.profile.phyzOverviewHeight==570)
+addon.RXPFrame.height=390
+addon.phyzCurrentButton.phyzNative.scripts.OnClick()
+assert(not addon.settings.profile.phyzFocusMode and addon.RXPFrame.height==570)
+addon.phyzCurrentButton.phyzNative.scripts.OnClick()
+assert(addon.RXPFrame.height==390 and progressIndex==46)
+addon.targeting.activeTargetFrame=nil
+addon.DockActiveTargets()
+assert(not addon.RXPFrame.phyzTargetPanel.shown, 'Empty target section must not waste space')
+addon.RXPFrame.phyzFocusRoute=45
+addon.RXPFrame.BottomFrame.UpdateFrame()
+assert(addon.scrolled==46 and addon.RXPFrame.phyzFocusRoute==46)
+addon.scrolled=32
+addon.RXPFrame.BottomFrame.UpdateFrame()
+assert(addon.scrolled==32, 'Routine objective updates must not snap users away from along-the-way tasks')
+''')
+print('Active tasks: route 46 first, alongside 32/34, full overview, excluded hitboxes and per-view heights passed.')

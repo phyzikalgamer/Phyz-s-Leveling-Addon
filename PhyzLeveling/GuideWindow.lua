@@ -1532,19 +1532,29 @@ ScrollFrame:SetScrollChild(ScrollChild)
 -- other rows: native anchor validation recursively follows both corner links.
 local function LayoutGuideRows()
     local y = 3
-    for n, row in ipairs(ScrollChild.framePool) do
+    local rows = addon.GetGuideRowOrder and addon.GetGuideRowOrder(ScrollChild.framePool) or ScrollChild.framePool
+    for n, row in ipairs(rows) do
         if not row:IsShown() then break end
+        local hidden = row.phyzRowHidden or row.phyzFocusExcluded
+        row:SetAlpha(hidden and 0 or 1)
+        if row.phyzMouseHidden ~= hidden then
+            row:EnableMouse(not hidden)
+            row.phyzMouseHidden = hidden
+        end
         if row.phyzRowY ~= y then
             row.phyzRowY = y
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", ScrollChild, "TOPLEFT", 2, -y)
             row:SetPoint("TOPRIGHT", ScrollChild, "TOPRIGHT", -2, -y)
         end
-        if not row.phyzRowHidden then y = y + row:GetHeight() + 3 end
-        stepPos[n] = y - 3
+        if not hidden then y = y + row:GetHeight() + 3 end
+        stepPos[row.index or n] = y - 3
     end
     stepPos[0] = y - 3
     local height = math.max(1, y - 3) + ScrollFrame:GetHeight()
+    if addon.IsGuideFocusMode and addon.IsGuideFocusMode() then
+        height = math.max(ScrollFrame:GetHeight(), y - 3)
+    end
     if ScrollChild:GetHeight() ~= height then ScrollChild:SetHeight(height) end
 end
 

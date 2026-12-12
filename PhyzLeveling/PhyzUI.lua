@@ -22,32 +22,53 @@ function addon.GetCurrentGuideStep()
     local current = addon.GetGuideProgress() or 1
     local steps = addon.currentGuide and addon.currentGuide.steps
     -- The engine counter can still point at a manually completed instruction,
-    -- especially between completion and the next engine update. Skip completed
-    -- runs before choosing an earlier unfinished concurrent task.
+    -- especially between completion and the next engine update. Keep the main
+    -- route primary; concurrent tasks are presented separately below it.
     while steps and current < #steps and
         (IsFinishedStep(steps[current]) or not IsNavigableStep(steps[current])) do
         current = current + 1
     end
-    for _, step in ipairs(addon.RXPFrame.activeSteps or {}) do
-        if step.index and step.index < current and step.active and IsNavigableStep(step)
-            and not IsFinishedStep(step) then
-            current = step.index
-        end
-    end
     return current
 end
 
-local function RowState(step)
-    local current = addon.GetCurrentGuideStep()
+function addon.IsGuideFocusMode()
+    return addon.settings.profile.phyzFocusMode ~= false
+end
+
+function addon.GetGuideRowOrder(pool)
+    local rows, main = {}, addon.GetCurrentGuideStep()
+    local focus = addon.IsGuideFocusMode()
+    for _, row in ipairs(pool) do
+        if not row:IsShown() then break end
+        local step = row.step
+        row.phyzFocusExcluded = focus and step and
+            (not IsNavigableStep(step) or IsFinishedStep(step) or
+                (step.index ~= main and not step.active)) or false
+        row.phyzOrderIndex = #rows+1
+        rows[#rows+1] = row
+    end
+    if focus then
+        table.sort(rows, function(a,b)
+            if a.phyzFocusExcluded ~= b.phyzFocusExcluded then return not a.phyzFocusExcluded end
+            local ai, bi = a.step and a.step.index or a.index or a.phyzOrderIndex, b.step and b.step.index or b.index or b.phyzOrderIndex
+            if (ai == main) ~= (bi == main) then return ai == main end
+            return ai < bi
+        end)
+    end
+    return rows
+end
+
+local function RowState(step, current)
+    current = current or addon.GetCurrentGuideStep()
     if step.completed or (addon.IsQuestCheckedStep and addon.IsQuestCheckedStep(step))
         or (PHYZ2CData and PHYZ2CData.stepSkip and PHYZ2CData.stepSkip[step.index])
-        or (not step.sticky and step.index < current) then return 'done' end
+        or (not step.active and not step.sticky and step.index < current) then return 'done' end
     return step.index == current and 'current' or 'future'
 end
 
-function addon.StyleGuideRow(frame)
+function addon.StyleGuideRow(frame, current)
     if not frame.step then return end
-    local state = RowState(frame.step)
+    local state = RowState(frame.step, current)
     if not frame.phyzPanelTexture then
         local texture = frame:CreateTexture(nil, 'BACKGROUND')
         texture:SetAllPoints(frame)
@@ -81,7 +102,8 @@ local function StepLocation(step)
 end
 
 function addon.FormatGuideRow(frame, text)
-    addon.StyleGuideRow(frame)
+    local current = addon.GetCurrentGuideStep()
+    addon.StyleGuideRow(frame, current)
     local inset = frame.phyzInlineItems and -52 or -12
     if frame.phyzTextInset ~= inset then
         frame.text:SetPoint('RIGHT', frame, 'RIGHT', inset, 0)
@@ -104,12 +126,24 @@ function addon.FormatGuideRow(frame, text)
     end
     if not text or text == '' then return '' end
     local title = string.format('Step %d', frame.step.index)
-    if RowState(frame.step) == 'done' then
+    local state = RowState(frame.step, current)
+    if state ~= 'done' then
+        if frame.step.index == current then
+            title = 'Do now - ' .. title
+        elseif frame.step.active then
+            title = 'Along the way - ' .. title
+        else
+            title = 'Upcoming - ' .. title
+        end
+    end
+    if state == 'done' then
         -- Embedded NPC/item colour codes otherwise override the grey font colour.
         text = text:gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')
         return '|cFF888888' .. title .. '\n' .. text .. '|r'
     end
-    return '|cFFFFD100' .. title .. '|r\n' .. text
+    local colour = frame.step.index == current and '|cFFFFD100'
+        or frame.step.active and '|cFF90C8E8' or '|cFFB0A090'
+    return colour .. title .. '|r\n' .. text
 end
 
 function addon.SetGuideRowText(frame, text)
@@ -279,7 +313,7 @@ local function ApplySkin()
     local current = total > 0 and math.min(addon.GetCurrentGuideStep(), total) or 0
     progress:SetMinMaxValues(0, math.max(total, 1))
     progress:SetValue(math.max(0, current - 1))
-    progress.label:SetText(total > 0 and string.format('STEP %d / %d', current, total) or 'Choose a guide')
+    progress.label:SetText(total > 0 and string.format('ROUTE %d / %d', current, total) or 'Choose a guide')
     body:ClearAllPoints()
     body:SetPoint('TOPLEFT', frame, 'TOPLEFT', 16, -91)
     body:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, 42)
@@ -293,7 +327,7 @@ local function ApplySkin()
     footer.text:Hide()
     footer.cog:SetParent(footer)
     local buttons = {footer.cog, addon.phyzCurrentButton, addon.questCheckButton}
-    local labels = {'Settings', 'My step', 'Check quests'}
+    local labels = {'Settings', addon.IsGuideFocusMode() and 'All steps' or 'Active tasks', 'Check quests'}
     if not frame.phyzBagCleanupButton then
         local button = CreateFrame('Button', nil, footer, 'UIPanelButtonTemplate')
         button:SetSize(22, 23)
@@ -352,7 +386,7 @@ local function UpdateProgress()
     local current = total > 0 and math.min(addon.GetCurrentGuideStep(), total) or 0
     bar:SetMinMaxValues(0, math.max(total, 1))
     bar:SetValue(math.max(0, current - 1))
-    bar.label:SetText(total > 0 and string.format('STEP %d / %d', current, total) or 'Choose a guide')
+    bar.label:SetText(total > 0 and string.format('ROUTE %d / %d', current, total) or 'Choose a guide')
 end
 
 -- Run after upstream refreshes so its banner never covers the native colours.
@@ -504,8 +538,9 @@ function addon.DockActiveTargets()
         end
         target:SetSize(math.max(1, frame:GetWidth() - 18), 26 + math.max(1, math.ceil(count / columns)) * 32)
     end
-    local height = 30 + math.max(1, math.ceil(count / columns)) * 32
-    panel:SetHeight(height)
+    local height = count > 0 and (30 + math.ceil(count / columns) * 32) or 0
+    panel:SetShown(count > 0)
+    panel:SetHeight(math.max(1, height))
     panel.caption:SetText(count == 1 and first or count == 0 and 'No active targets for this step' or '')
     if count == 0 then
         panel.caption:ClearAllPoints()
@@ -516,7 +551,7 @@ function addon.DockActiveTargets()
         panel.caption:SetPoint('TOPLEFT', panel, 'TOPLEFT', 44, -30)
         panel.caption:SetPoint('RIGHT', panel, 'RIGHT', -10, 0)
     end
-    frame.BottomFrame:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, 51 + height)
+    frame.BottomFrame:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, count > 0 and 51 + height or 42)
 end
 hooksecurefunc(addon.targeting, 'CreateTargetFrame', addon.DockActiveTargets)
 hooksecurefunc(addon.targeting, 'UpdateTargetFrame', addon.DockActiveTargets)
@@ -536,15 +571,28 @@ currentButton:SetPoint('LEFT', footer.cog, 'RIGHT', 30, 0)
 currentButton:SetNormalTexture('Interface/Buttons/UI-SpellbookIcon-NextPage-Up')
 currentButton:SetHighlightTexture('Interface/Buttons/ButtonHilight-Square', 'ADD')
 currentButton:SetScript('OnClick', function()
+    if InCombatLockdown() then
+        print('Phyz: switch guide views after combat.')
+        return
+    end
+    local p, frame = addon.settings.profile, addon.RXPFrame
+    local wasFocus = addon.IsGuideFocusMode()
+    if wasFocus then p.phyzActiveHeight = frame:GetHeight()
+    else p.phyzOverviewHeight = frame:GetHeight() end
+    p.phyzFocusMode = not wasFocus
+    local height = p.phyzFocusMode and (p.phyzActiveHeight or 400) or (p.phyzOverviewHeight or 560)
+    frame:SetHeight(height)
+    p.frameHeight = height
+    Skin()
     if addon.currentGuide then
-        addon.RXPFrame.BottomFrame.UpdateFrame()
-        addon.RXPFrame.BottomFrame:StepScroll(addon.GetCurrentGuideStep())
+        frame.BottomFrame.UpdateFrame()
+        frame.BottomFrame:StepScroll(addon.GetCurrentGuideStep())
     end
 end)
 currentButton:SetScript('OnEnter', function(self)
     GameTooltip:SetOwner(self, 'ANCHOR_TOP')
-    GameTooltip:SetText('Go to current step', 1, 0.82, 0)
-    GameTooltip:AddLine('Align the current step with the top of the guide window.', 1, 1, 1, true)
+    GameTooltip:SetText(addon.IsGuideFocusMode() and 'Show all guide steps' or 'Show active tasks', 1, 0.82, 0)
+    GameTooltip:AddLine('Active tasks shows Do now first, followed by Along the way tasks. All steps opens the full guide overview.', 1, 1, 1, true)
     GameTooltip:Show()
 end)
 currentButton:SetScript('OnLeave', function() GameTooltip:Hide() end)
@@ -553,6 +601,19 @@ addon.phyzCurrentButton = currentButton
 -- Step advancement must not rebuild/reparent the entire UI synchronously.
 -- Item and target updates already have their own completion hooks.
 hooksecurefunc(addon, 'SetStep', UpdateProgress)
+hooksecurefunc(addon.RXPFrame.BottomFrame, 'UpdateFrame', function(self, stepn)
+    UpdateProgress()
+    -- Pin a newly advanced route only after the full row reflow has finished.
+    -- Routine objective updates must not snap away from along-the-way tasks.
+    if addon.IsGuideFocusMode() and not stepn and not (self and self.step) then
+        local frame = addon.RXPFrame
+        local current = addon.GetCurrentGuideStep()
+        if frame.phyzFocusRoute ~= current then
+            frame.phyzFocusRoute = current
+            frame.BottomFrame:StepScroll(current)
+        end
+    end
+end)
 addon.RXPFrame:HookScript('OnSizeChanged', ScheduleSkin)
 
 function addon.UpdateActiveStepVisibility()
@@ -586,6 +647,15 @@ hooksecurefunc(addon.settings, 'InitializeDatabase', function()
         p.frameHeight = math.max(p.frameHeight or 0, 360)
         addon.RXPFrame:SetHeight(p.frameHeight)
         p.phyzProfessionChrome = true
+    end
+    if p and not p.phyzTaskLayout then
+        p.phyzFocusMode = true
+        p.phyzOverviewHeight = p.frameHeight or addon.RXPFrame:GetHeight()
+        p.phyzActiveHeight = math.min(420, math.max(360, p.phyzOverviewHeight))
+        p.frameHeight = p.phyzActiveHeight
+        p.showActiveStepBoxes = false
+        p.phyzTaskLayout = true
+        addon.RXPFrame:SetHeight(p.frameHeight)
     end
     addon.UpdateActiveStepVisibility()
 end)
